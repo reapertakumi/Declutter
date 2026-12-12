@@ -1,56 +1,63 @@
 package com.swipeclean
 
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
-// "Light table" palette: sorting prints with a grease pencil.
-object Ink {
-    val Lighttable = Color(0xFFE8EDF1)  // cool backlit surface
-    val Ink = Color(0xFF17233B)         // primary text
-    val Print = Color(0xFFFFFFFF)       // photo print border
-    val Grease = Color(0xFFD7263D)      // delete mark
-    val Pick = Color(0xFF1F7A5A)        // keep mark
-    val Graphite = Color(0xFF5C6676)    // secondary text
-    val Rule = Color(0xFFCBD3DB)        // separators, empty frames
+// Fallback palette for phones without dynamic color (Android 11 and older):
+// the Material 3 baseline blue that Google's own apps use.
+private val Light = lightColorScheme(
+    primary = Color(0xFF0B57D0), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD3E3FD), onPrimaryContainer = Color(0xFF041E49),
+    secondaryContainer = Color(0xFFC2E7FF), onSecondaryContainer = Color(0xFF001D35),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1F1F1F), onSurfaceVariant = Color(0xFF444746),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainer = Color(0xFFF0F4F9), surfaceContainerHigh = Color(0xFFE9EEF6), surfaceContainerHighest = Color(0xFFDDE3EA),
+    background = Color(0xFFFFFFFF), onBackground = Color(0xFF1F1F1F),
+    outlineVariant = Color(0xFFC4C7C5),
+    error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
+)
+private val Dark = darkColorScheme(
+    primary = Color(0xFFA8C7FA), onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF0842A0), onPrimaryContainer = Color(0xFFD3E3FD),
+    secondaryContainer = Color(0xFF004A77), onSecondaryContainer = Color(0xFFC2E7FF),
+    surface = Color(0xFF131314), onSurface = Color(0xFFE3E3E3), onSurfaceVariant = Color(0xFFC4C7C5),
+    surfaceContainerLowest = Color(0xFF0E0E0E), surfaceContainerLow = Color(0xFF1B1B1B),
+    surfaceContainer = Color(0xFF1E1F20), surfaceContainerHigh = Color(0xFF282A2C), surfaceContainerHighest = Color(0xFF333537),
+    background = Color(0xFF131314), onBackground = Color(0xFFE3E3E3),
+    outlineVariant = Color(0xFF444746),
+    error = Color(0xFFF2B8B5), errorContainer = Color(0xFF8C1D18), onErrorContainer = Color(0xFFF9DEDC),
+)
+
+/** "Keep" green, which Material's color scheme has no slot for. */
+@Immutable
+data class KeepColors(val keep: Color, val keepContainer: Color, val onKeepContainer: Color)
+
+val LocalKeepColors = staticCompositionLocalOf {
+    KeepColors(Color(0xFF146C2E), Color(0xFFC4EED0), Color(0xFF072711))
 }
-
-val Grotesk = FontFamily(
-    Font(R.font.familjen_regular, FontWeight.Normal),
-    Font(R.font.familjen_semibold, FontWeight.SemiBold),
-    Font(R.font.familjen_bold, FontWeight.Bold),
-)
-val Marker = FontFamily(Font(R.font.permanent_marker))
-
-// Type scale built on a 4:3 ratio from a 16sp body.
-private val typography = Typography(
-    displaySmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp),
-    headlineSmall = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp),
-    titleMedium = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 26.sp),
-    bodyLarge = TextStyle(fontFamily = Grotesk, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = Grotesk, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = Grotesk, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-    labelMedium = TextStyle(fontFamily = Grotesk, fontSize = 12.sp, lineHeight = 16.sp),
-)
 
 @Composable
 fun DeclutterTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Ink.Ink, onPrimary = Ink.Print,
-            background = Ink.Lighttable, onBackground = Ink.Ink,
-            surface = Ink.Print, onSurface = Ink.Ink,
-            surfaceContainerLow = Ink.Print,
-            error = Ink.Grease,
-        ),
-        typography = typography,
-        content = content,
-    )
+    val dark = isSystemInDarkTheme()
+    val ctx = LocalContext.current
+    val scheme = when {
+        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> Dark
+        else -> Light
+    }
+    val keep = if (dark) KeepColors(Color(0xFF6DD58C), Color(0xFF0F5223), Color(0xFFC4EED0))
+    else KeepColors(Color(0xFF146C2E), Color(0xFFC4EED0), Color(0xFF072711))
+    androidx.compose.runtime.CompositionLocalProvider(LocalKeepColors provides keep) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }

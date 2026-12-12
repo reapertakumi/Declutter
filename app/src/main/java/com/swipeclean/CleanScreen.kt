@@ -4,30 +4,33 @@ import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -38,8 +41,11 @@ import kotlin.math.min
 
 private data class Decision(val item: MediaItem, val delete: Boolean, val skip: Boolean = false)
 
-private val TopSpace = 112.dp
-private val BottomSpace = 116.dp
+private val TopSpace = 104.dp
+private val BottomSpace = 150.dp
+private val ViewerBg = Color(0xFF000000)
+private val OnViewer = Color(0xFFE3E3E3)
+private val OnViewerDim = Color(0xFF9AA0A6)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,34 +63,34 @@ fun CleanScreen(
     var showInfo by remember { mutableStateOf(false) }
     var showSummary by remember { mutableStateOf(false) }
     val toDelete = decisions.filter { it.delete }.map { it.item }
+    val keepColors = LocalKeepColors.current
+    val cs = MaterialTheme.colorScheme
 
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     val dy = remember { Animatable(0f) }
     var size by remember { mutableStateOf(IntSize(1, 1)) }
 
+    // Light status bar icons on the black viewer; restore the theme's on exit.
+    val view = androidx.compose.ui.platform.LocalView.current
+    val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    DisposableEffect(Unit) {
+        val window = (view.context as android.app.Activity).window
+        val ctl = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        ctl.isAppearanceLightStatusBars = false
+        ctl.isAppearanceLightNavigationBars = false
+        onDispose {
+            ctl.isAppearanceLightStatusBars = !darkTheme
+            ctl.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
+
     fun close() { if (toDelete.isEmpty()) onExit() else showSummary = true }
 
     BackHandler { if (showSummary) showSummary = false else close() }
 
     if (queue.isEmpty()) {
-        Column(
-            Modifier.fillMaxSize().background(Ink.Lighttable).systemBarsPadding().padding(28.dp),
-            verticalArrangement = Arrangement.Bottom,
-        ) {
-            Text("You've been through all of $title", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Every one of the ${count(totalInScope)} items here was kept. Start again to look at them once more, newest first.",
-                style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
-            )
-            Spacer(Modifier.height(28.dp))
-            if (totalInScope > 0) Button(
-                onClick = onRestart, shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text("Start again") }
-            TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Back", color = Ink.Graphite) }
-        }
+        AllDone(title, totalInScope, onRestart, onExit)
         return
     }
 
@@ -114,48 +120,84 @@ fun CleanScreen(
 
     fun flyOut(delete: Boolean) = scope.launch {
         val w = size.width.toFloat()
-        dx.animateTo(if (delete) -w * 1.4f else w * 1.4f, tween(220))
+        dx.animateTo(if (delete) -w * 1.3f else w * 1.3f, tween(200))
         decide(delete)
         dx.snapTo(0f); dy.snapTo(0f)
     }
 
-    Box(Modifier.fillMaxSize().background(Ink.Lighttable).onSizeChanged { size = it }) {
-        // The next print, waiting underneath.
+    fun flyDown() = scope.launch {
+        dy.animateTo(size.height.toFloat(), tween(200))
+        skip()
+        dx.snapTo(0f); dy.snapTo(0f)
+    }
+
+    Box(Modifier.fillMaxSize().background(ViewerBg).onSizeChanged { size = it }) {
+        val w = size.width.toFloat()
+        val p = (dx.value / (w * 0.25f)).coerceIn(-1f, 1f)
+
+        // Edge glow showing which way the swipe is heading.
+        if (abs(p) > 0.02f) Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    if (p < 0) listOf(cs.error.copy(alpha = 0.35f * -p), Color.Transparent, Color.Transparent)
+                    else listOf(Color.Transparent, Color.Transparent, keepColors.keep.copy(alpha = 0.35f * p))
+                )
+            )
+        )
+
+        // Next item, waiting underneath.
         queue.getOrNull(index + 1)?.let { next ->
-            val lift = (abs(dx.value) / (size.width * 0.4f)).coerceIn(0f, 1f)
-            Print(
+            val lift = (abs(dx.value) / (w * 0.4f)).coerceIn(0f, 1f)
+            MediaCard(
                 next, playVideo = false,
-                modifier = Modifier.padding(top = TopSpace, bottom = BottomSpace, start = 20.dp, end = 20.dp)
-                    .graphicsLayer { val s = 0.94f + 0.06f * lift; scaleX = s; scaleY = s; rotationZ = -1.5f * (1 - lift) },
+                modifier = Modifier.padding(top = TopSpace, bottom = BottomSpace, start = 12.dp, end = 12.dp)
+                    .graphicsLayer { val s = 0.92f + 0.08f * lift; scaleX = s; scaleY = s; alpha = 0.4f + 0.6f * lift },
             )
         }
 
         if (current != null) key(current.id) {
-            val w = size.width.toFloat()
-            val mark = (dx.value / (w * 0.25f)).coerceIn(-1f, 1f)
             Box(
-                Modifier.padding(top = TopSpace, bottom = BottomSpace, start = 20.dp, end = 20.dp)
+                Modifier.padding(top = TopSpace, bottom = BottomSpace, start = 12.dp, end = 12.dp)
                     .graphicsLayer {
                         translationX = dx.value
                         translationY = dy.value
-                        rotationZ = dx.value / w * 12f
+                        rotationZ = dx.value / w * 10f
                     }
             ) {
-                Print(current, playVideo = true, modifier = Modifier)
-                // Opened from a grid onto something already kept: say so in the corner.
-                if (kept.contains(current.id) && decisions.none { it.item.id == current.id }) Row(
-                    Modifier.align(Alignment.TopEnd).padding(16.dp)
-                        .background(Ink.Print, RoundedCornerShape(4.dp)).padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KeptRing(Modifier, 20.dp)
-                    Text("Kept before", fontFamily = Marker, fontSize = 16.sp, color = Ink.Pick, modifier = Modifier.padding(start = 4.dp))
+                MediaCard(current, playVideo = true, modifier = Modifier)
+                if (kept.contains(current.id) && decisions.none { it.item.id == current.id }) {
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(12.dp)
+                            .background(keepColors.keepContainer, CircleShape)
+                            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Check, null, tint = keepColors.onKeepContainer, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Kept before", style = MaterialTheme.typography.labelLarge, color = keepColors.onKeepContainer)
+                    }
                 }
-                GreasePencil(mark, Modifier.matchParentSize())
+                // Decision badge that grows with the drag.
+                if (abs(p) > 0.05f) {
+                    val del = p < 0
+                    Box(
+                        Modifier.align(Alignment.Center).size(96.dp)
+                            .graphicsLayer { val s = 0.6f + 0.4f * abs(p); scaleX = s; scaleY = s; alpha = abs(p) }
+                            .background(if (del) cs.errorContainer else keepColors.keepContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (del) Icons.Default.Delete else Icons.Default.Check,
+                            if (del) "Delete" else "Keep",
+                            tint = if (del) cs.onErrorContainer else keepColors.onKeepContainer,
+                            modifier = Modifier.size(44.dp),
+                        )
+                    }
+                }
             }
         }
 
-        // Gesture layer above the print so the video view can't swallow touches.
+        // Gesture layer above the media so the video view can't swallow touches.
         Box(
             Modifier.fillMaxSize().padding(top = TopSpace, bottom = BottomSpace).pointerInput(current?.id) {
                 if (current == null) return@pointerInput
@@ -165,21 +207,16 @@ fun CleanScreen(
                         scope.launch { dx.snapTo(dx.value + drag.x); dy.snapTo(dy.value + drag.y) }
                     },
                     onDragEnd = {
-                        val w = size.width.toFloat(); val h = size.height.toFloat()
+                        val h = size.height.toFloat()
                         val x = dx.value; val y = dy.value
                         scope.launch {
                             when {
-                                abs(x) > abs(y) && abs(x) > w * 0.25f -> flyOut(delete = x < 0)
+                                abs(x) > abs(y) && abs(x) > size.width * 0.25f -> flyOut(delete = x < 0)
                                 abs(y) > abs(x) && y < -h * 0.1f -> {
                                     showInfo = true
                                     launch { dx.animateTo(0f) }; dy.animateTo(0f)
                                 }
-                                abs(y) > abs(x) && y > h * 0.14f -> {
-                                    // Skip: no decision, it comes back next time.
-                                    dy.animateTo(h, tween(200))
-                                    skip()
-                                    dx.snapTo(0f); dy.snapTo(0f)
-                                }
+                                abs(y) > abs(x) && y > h * 0.14f -> flyDown()
                                 else -> { launch { dx.animateTo(0f) }; dy.animateTo(0f) }
                             }
                         }
@@ -188,46 +225,53 @@ fun CleanScreen(
             }
         )
 
-        // Header
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = ::close) { Text("Close", color = Ink.Graphite) }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = ::undo, enabled = decisions.isNotEmpty()) {
-                    Text("Undo", color = if (decisions.isNotEmpty()) Ink.Ink else Ink.Rule)
-                }
-            }
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.Bottom) {
+        // Top bar
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = ::close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close", tint = OnViewer) }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(
                     "${count(min(index + 1, queue.size))} of ${count(queue.size)}",
-                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, color = OnViewer,
                 )
-                if (toDelete.isNotEmpty()) Text(
-                    "${count(toDelete.size)} to delete", style = MaterialTheme.typography.bodyMedium, color = Ink.Grease,
+                Text(
+                    if (toDelete.isEmpty()) title else "$title, ${count(toDelete.size)} to delete",
+                    style = MaterialTheme.typography.bodySmall, color = OnViewerDim, maxLines = 1,
                 )
+            }
+            IconButton(onClick = ::undo, enabled = decisions.isNotEmpty()) {
+                Icon(Icons.Default.Refresh, "Undo", tint = if (decisions.isNotEmpty()) OnViewer else OnViewerDim.copy(alpha = 0.4f))
             }
         }
+        LinearProgressIndicator(
+            progress = { if (queue.isEmpty()) 0f else index.toFloat() / queue.size },
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp, start = 16.dp, end = 16.dp).height(3.dp),
+            color = cs.primary, trackColor = Color(0xFF3C4043),
+        )
 
-        // Footer: tap alternatives to swiping
+        // Actions
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MarkButton("Delete", Ink.Grease, Modifier.weight(1f)) { flyOut(true) }
-                MarkButton("Keep", Ink.Pick, Modifier.weight(1f)) { flyOut(false) }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                ActionButton(Icons.Default.Delete, "Delete", 64.dp, cs.errorContainer, cs.onErrorContainer) { flyOut(true) }
+                ActionButton(Icons.Default.KeyboardArrowDown, "Skip", 48.dp, Color(0xFF303134), OnViewer) { flyDown() }
+                ActionButton(Icons.Default.Info, "Details", 48.dp, Color(0xFF303134), OnViewer) { showInfo = true }
+                ActionButton(Icons.Default.Check, "Keep", 64.dp, keepColors.keepContainer, keepColors.onKeepContainer) { flyOut(false) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
-                "Swipe up for details, down to skip",
-                style = MaterialTheme.typography.labelMedium, color = Ink.Graphite,
+                "Swipe left to delete, right to keep, up for details, down to skip",
+                style = MaterialTheme.typography.labelSmall, color = OnViewerDim,
             )
         }
     }
 
     if (showInfo && current != null) {
-        ModalBottomSheet(onDismissRequest = { showInfo = false }, containerColor = Ink.Print) { Details(current) }
+        ModalBottomSheet(onDismissRequest = { showInfo = false }) { Details(current) }
     }
 
     if (showSummary) {
@@ -235,98 +279,68 @@ fun CleanScreen(
         val things = if (n == 1) "item" else "items"
         AlertDialog(
             onDismissRequest = { showSummary = false },
-            containerColor = Ink.Print,
-            shape = RoundedCornerShape(8.dp),
-            title = { Text("Delete ${count(n)} $things?", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Text(
-                    "This frees ${formatSize(toDelete.sumOf { it.size })}. Android will ask you to confirm once more.",
-                    style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
-                )
-            },
+            icon = { Icon(Icons.Default.Delete, null) },
+            title = { Text("Delete ${count(n)} $things?") },
+            text = { Text("This frees ${formatSize(toDelete.sumOf { it.size })}. Android will ask you to confirm once more.") },
             confirmButton = {
-                Column(Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { showSummary = false; onDelete(toDelete) },
-                        shape = RoundedCornerShape(6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Ink.Grease, contentColor = Ink.Print),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text("Delete ${count(n)} $things") }
-                    if (current != null) TextButton(onClick = { showSummary = false }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Keep going", color = Ink.Ink)
-                    } else TextButton(onClick = ::undo, modifier = Modifier.fillMaxWidth()) {
-                        Text("Undo last swipe", color = Ink.Ink)
-                    }
-                    TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text("Leave without deleting", color = Ink.Graphite)
-                    }
+                Button(
+                    onClick = { showSummary = false; onDelete(toDelete) },
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError),
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = onExit) { Text("Don't delete") }
+                    if (current != null) TextButton(onClick = { showSummary = false }) { Text("Keep going") }
+                    else TextButton(onClick = ::undo) { Text("Undo") }
                 }
             },
         )
     }
 }
 
-/** A photo as a print on the light table: white border, a soft shadow. */
 @Composable
-private fun Print(item: MediaItem, playVideo: Boolean, modifier: Modifier) {
-    Box(
-        modifier.fillMaxSize().shadow(6.dp, RoundedCornerShape(2.dp))
-            .background(Ink.Print).padding(8.dp).background(Color(0xFF0F141C)),
-    ) {
+private fun MediaCard(item: MediaItem, playVideo: Boolean, modifier: Modifier) {
+    Box(modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E1F20))) {
         if (item.isVideo && playVideo) VideoPlayer(item)
         else AsyncImage(item.uri, item.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
     }
 }
 
-/**
- * Grease-pencil marks drawn as the print is dragged: a red X for delete (left),
- * a green ring for keep (right). [p] runs from -1 (full X) to 1 (full ring).
- */
 @Composable
-private fun GreasePencil(p: Float, modifier: Modifier) {
-    if (abs(p) < 0.04f) return
-    val color = if (p < 0) Ink.Grease else Ink.Pick
-    val amount = abs(p)
-    Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = 9.dp.toPx()
-            val r = min(size.width, size.height) * 0.26f
-            val c = Offset(size.width / 2, size.height / 2)
-            if (p < 0) {
-                // Two strokes, the second following the first.
-                val a = (amount * 2).coerceAtMost(1f)
-                val b = (amount * 2 - 1).coerceIn(0f, 1f)
-                val s1 = c + Offset(-r, -r); val e1 = c + Offset(r, r)
-                drawLine(color, s1, s1 + (e1 - s1) * a, stroke, StrokeCap.Round)
-                if (b > 0) {
-                    val s2 = c + Offset(r, -r * 0.92f); val e2 = c + Offset(-r * 0.95f, r)
-                    drawLine(color, s2, s2 + (e2 - s2) * b, stroke, StrokeCap.Round)
-                }
-            } else {
-                // A hand-drawn ring that overshoots its start slightly.
-                drawArc(
-                    color, startAngle = -110f, sweepAngle = 380f * amount, useCenter = false,
-                    topLeft = c - Offset(r * 1.08f, r), size = Size(r * 2.16f, r * 2), style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
-        }
-        Text(
-            if (p < 0) "Delete" else "Keep",
-            fontFamily = Marker, fontSize = 34.sp, color = color,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)
-                .graphicsLayer { alpha = amount; rotationZ = if (p < 0) 4f else -4f },
-        )
+private fun ActionButton(icon: ImageVector, label: String, size: androidx.compose.ui.unit.Dp, container: Color, content: Color, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconButton(
+            onClick = onClick, modifier = Modifier.size(size),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+        ) { Icon(icon, label, modifier = Modifier.size(size * 0.45f)) }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = OnViewerDim)
     }
 }
 
 @Composable
-private fun MarkButton(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, modifier = modifier.height(52.dp),
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(2.dp, color),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Ink.Print, contentColor = color),
-    ) { Text(label, fontWeight = FontWeight.Bold) }
+private fun AllDone(title: String, total: Int, onRestart: () -> Unit, onExit: () -> Unit) {
+    val k = LocalKeepColors.current
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).systemBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(96.dp).background(k.keepContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Check, null, tint = k.onKeepContainer, modifier = Modifier.size(48.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("All caught up", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "You've kept all ${count(total)} items in $title. Start again to go through them once more.",
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(32.dp))
+        if (total > 0) Button(onClick = onRestart) { Text("Start again") }
+        TextButton(onClick = onExit) { Text("Back") }
+    }
 }
 
 @Composable
@@ -354,15 +368,14 @@ private fun Details(m: MediaItem) {
         if (m.path.isNotEmpty()) add("Folder" to m.path)
         add("Format" to m.mime.ifEmpty { if (m.isVideo) "Video" else "Image" })
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 36.dp)) {
-        Text(m.name, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        Text(m.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         rows.forEach { (k, v) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                Text(k, style = MaterialTheme.typography.bodyMedium, color = Ink.Graphite, modifier = Modifier.width(104.dp))
-                Text(v, style = MaterialTheme.typography.bodyMedium)
-            }
-            HorizontalDivider(color = Ink.Lighttable)
+            ListItem(
+                headlineContent = { Text(v) },
+                overlineContent = { Text(k) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
         }
     }
 }

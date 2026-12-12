@@ -10,10 +10,10 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,10 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         kept = KeptStore(this)
         Coil.setImageLoader(
             ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build()
@@ -193,26 +190,28 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 32.dp),
-        verticalArrangement = Arrangement.Bottom,
+        Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Declutter", style = MaterialTheme.typography.displaySmall)
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(112.dp).background(cs.primaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(36.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Default.Delete, null,
+                tint = cs.onPrimaryContainer, modifier = Modifier.size(52.dp),
+            )
+        }
+        Spacer(Modifier.height(32.dp))
+        Text("Welcome to Declutter", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Go through your photos and videos one at a time. Swipe right to keep one, swipe left to delete it.",
-            style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
+            "Go through your photos and videos one at a time. Swipe right to keep, left to delete. Nothing is deleted until you confirm.",
+            style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Nothing is deleted until you confirm at the end.",
-            style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
-        )
-        Spacer(Modifier.height(32.dp))
-        Button(
-            onClick = onGrant,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
-        ) { Text("Allow access to photos and videos") }
+        Spacer(Modifier.height(40.dp))
+        Button(onClick = onGrant, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Allow access to photos and videos") }
     }
 }
