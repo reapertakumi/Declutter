@@ -17,7 +17,7 @@ data class MediaItem(
     val name: String,
     val bucketId: String,
     val bucketName: String,
-    val date: Long,      // seconds since epoch
+    val date: Long,      // seconds since epoch (when taken, falling back to when added)
     val size: Long,      // bytes
     val width: Int,
     val height: Int,
@@ -32,12 +32,15 @@ sealed class Scope(val title: String) {
     data object Pictures : Scope("Pictures")
     data object Videos : Scope("Videos")
     data class Album(val bucketId: String, val name: String) : Scope(name)
+    /** [month] is 0-based (Calendar.JANUARY = 0). */
+    data class Month(val year: Int, val month: Int) : Scope(monthName(year, month))
 
     fun filter(items: List<MediaItem>): List<MediaItem> = when (this) {
         All -> items
         Pictures -> items.filter { !it.isVideo }
         Videos -> items.filter { it.isVideo }
         is Album -> items.filter { it.bucketId == bucketId }
+        is Month -> items.filter { monthKey(it.date) == year * 12 + month }
     }
 }
 
@@ -62,7 +65,7 @@ object MediaRepo {
 
         // "duration" is not present in the files table on every Android version; fall back if missing.
         val cursor: Cursor? = try {
-            resolver.query(uri, base + "duration", selection, null, order)
+            resolver.query(uri, base + "duration" + "datetaken", selection, null, order)
         } catch (e: Exception) {
             resolver.query(uri, base, selection, null, order)
         }
@@ -81,6 +84,7 @@ object MediaRepo {
             val iMime = idx(MediaStore.MediaColumns.MIME_TYPE)
             val iPath = idx(pathCol)
             val iDur = idx("duration")
+            val iTaken = idx("datetaken")
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val video = c.getInt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
@@ -93,7 +97,7 @@ object MediaRepo {
                     name = c.str(iName),
                     bucketId = c.str(iBid),
                     bucketName = c.str(iBname).ifEmpty { "Other" },
-                    date = c.lng(iDate),
+                    date = c.lng(iTaken).let { if (it > 0) it / 1000 else c.lng(iDate) },
                     size = c.lng(iSize),
                     width = c.lng(iW).toInt(),
                     height = c.lng(iH).toInt(),
@@ -103,7 +107,7 @@ object MediaRepo {
                 )
             }
         }
-        return out
+        return out.sortedByDescending { it.date }
     }
 
     private fun Cursor.str(i: Int) = if (i < 0 || isNull(i)) "" else getString(i)
@@ -138,3 +142,16 @@ fun formatDuration(ms: Long): String {
     val s = ms / 1000
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
+
+private val cal: java.util.Calendar by lazy { java.util.Calendar.getInstance() }
+
+/** year * 12 + month for a timestamp in seconds. */
+fun monthKey(seconds: Long): Int = synchronized(cal) {
+    cal.timeInMillis = seconds * 1000
+    cal.get(java.util.Calendar.YEAR) * 12 + cal.get(java.util.Calendar.MONTH)
+}
+
+fun monthName(year: Int, month: Int): String =
+    java.text.DateFormatSymbols.getInstance().months[month] + " " + year
+
+fun shortMonth(month: Int): String = java.text.DateFormatSymbols.getInstance().months[month]

@@ -19,7 +19,9 @@ Clean up your phone gallery by swiping through photos and videos one at a time, 
 - **Safe deleting:** nothing is removed while you swipe. When you finish, you see a summary of how much space you'll free, then Android asks you to confirm.
 - **Undo** the last swipe, and tap buttons are there if you'd rather not swipe.
 - **Remembers what you kept**, so the next clean picks up where you left off. Kept photos show a green check in grids, and each group shows how many you've kept.
-- **Material 3 design** in the style of Google's own apps. Colours follow your wallpaper on Android 12 and newer, and light and dark mode follow your phone. The swipe screen is a full-screen photo viewer, like Google Photos.
+- **Albums or months:** switch the home screen between albums and months (like January 2025) and clean one month at a time.
+- **Progress bars** on every album and month, and while you swipe, showing how much you've reviewed.
+- **Grease-pencil marks:** swiping draws a red X (delete) or a green ring (keep) over the photo.
 - **Updates itself:** on launch, the app checks this repo for a newer release and offers to install it.
 - Lightweight, with no ads or tracking. It only goes online to check this repo for updates. Works on Android 8.0 and newer.
 

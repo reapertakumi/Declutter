@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -46,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private var reloadTick by mutableIntStateOf(0)
     private var afterDelete: (() -> Unit)? = null
     private var update by mutableStateOf<UpdateState?>(null)
+    private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+    private var byMonth by mutableStateOf(false)
     lateinit var kept: KeptStore
 
     private val readPermissions: Array<String> = when {
@@ -68,8 +71,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         kept = KeptStore(this)
+        byMonth = prefs.getBoolean("byMonth", false)
         Coil.setImageLoader(
             ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build()
         )
@@ -112,6 +119,7 @@ class MainActivity : ComponentActivity() {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
                 items = items, loaded = loaded, kept = kept,
+                byMonth = byMonth, onByMonth = { byMonth = it; prefs.edit().putBoolean("byMonth", it).apply() },
                 updateNote = { update?.let { st -> UpdateNote(st, onUpdate = { startUpdate(st, scope) }, onLater = { update = null }) } },
                 onOpen = { screen = Screen.Grid(it) },
                 onClean = { screen = Screen.Clean(Scope.All, null, Screen.Home) },
@@ -136,7 +144,7 @@ class MainActivity : ComponentActivity() {
                 CleanScreen(
                     title = s.scope.title,
                     queue = queue,
-                    totalInScope = scopeAll.size,
+                    scopeItems = scopeAll,
                     kept = kept,
                     onRestart = { kept.removeAll(scopeAll.map { it.id }); screen = s.copy(startId = null, session = s.session + 1) },
                     onExit = { screen = s.back },
@@ -191,28 +199,21 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().background(Tone.Night).systemBarsPadding().padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        androidx.compose.foundation.layout.Box(
-            Modifier.size(112.dp).background(cs.primaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(36.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                androidx.compose.material.icons.Icons.Default.Delete, null,
-                tint = cs.onPrimaryContainer, modifier = Modifier.size(52.dp),
-            )
-        }
-        Spacer(Modifier.height(32.dp))
-        Text("Welcome to Declutter", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text("Declutter", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Go through your photos and videos one at a time. Swipe right to keep, left to delete. Nothing is deleted until you confirm.",
-            style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+            "Go through your photos one at a time. Swipe left to delete, right to keep. Nothing is deleted until you confirm.",
+            style = MaterialTheme.typography.bodyLarge, color = Tone.Fog,
         )
-        Spacer(Modifier.height(40.dp))
-        Button(onClick = onGrant, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Allow access to photos and videos") }
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onGrant, shape = androidx.compose.foundation.shape.CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = Tone.Lilac, contentColor = Tone.LilacInk),
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+        ) { Text("Allow access to photos and videos", style = MaterialTheme.typography.labelLarge) }
     }
 }
