@@ -36,7 +36,7 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.min
 
-private data class Decision(val item: MediaItem, val delete: Boolean)
+private data class Decision(val item: MediaItem, val delete: Boolean, val skip: Boolean = false)
 
 private val TopSpace = 112.dp
 private val BottomSpace = 116.dp
@@ -98,9 +98,15 @@ fun CleanScreen(
         index++
     }
 
+    fun skip() {
+        val item = current ?: return
+        decisions += Decision(item, delete = false, skip = true)
+        index++
+    }
+
     fun undo() {
         val last = decisions.removeLastOrNull() ?: return
-        kept.remove(last.item.id)
+        if (!last.delete && !last.skip) kept.remove(last.item.id)
         index--
         showSummary = false
         scope.launch { dx.snapTo(0f); dy.snapTo(0f) }
@@ -169,8 +175,9 @@ fun CleanScreen(
                                     launch { dx.animateTo(0f) }; dy.animateTo(0f)
                                 }
                                 abs(y) > abs(x) && y > h * 0.14f -> {
+                                    // Skip: no decision, it comes back next time.
                                     dy.animateTo(h, tween(200))
-                                    close()
+                                    skip()
                                     dx.snapTo(0f); dy.snapTo(0f)
                                 }
                                 else -> { launch { dx.animateTo(0f) }; dy.animateTo(0f) }
@@ -213,7 +220,7 @@ fun CleanScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Swipe up for details, down to close",
+                "Swipe up for details, down to skip",
                 style = MaterialTheme.typography.labelMedium, color = Ink.Graphite,
             )
         }

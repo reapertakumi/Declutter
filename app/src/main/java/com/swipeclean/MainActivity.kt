@@ -28,6 +28,7 @@ import coil.ImageLoader
 import coil.decode.VideoFrameDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 sealed class Screen {
     data object Home : Screen()
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var hasPermission by mutableStateOf(false)
     private var reloadTick by mutableIntStateOf(0)
     private var afterDelete: (() -> Unit)? = null
+    private var update by mutableStateOf<UpdateState?>(null)
     lateinit var kept: KeptStore
 
     private val readPermissions: Array<String> = when {
@@ -87,6 +89,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from the "install unknown apps" setting: finish the update if it was allowed.
+        (update as? UpdateState.NeedsPermission)?.let { if (Updater.canInstall(this)) Updater.install(this, it.apk) }
         refreshPermission()
         if (hasPermission) reloadTick++
     }
@@ -99,6 +103,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun App() {
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(Unit) { Updater.check()?.let { update = UpdateState.Available(it) } }
         LaunchedEffect(reloadTick) {
             items = withContext(Dispatchers.IO) { MediaRepo.load(this@MainActivity) }
             loaded = true
@@ -108,6 +114,7 @@ class MainActivity : ComponentActivity() {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
                 items = items, loaded = loaded, kept = kept,
+                updateNote = { update?.let { st -> UpdateNote(st, onUpdate = { startUpdate(st, scope) }, onLater = { update = null }) } },
                 onOpen = { screen = Screen.Grid(it) },
                 onClean = { screen = Screen.Clean(Scope.All, null, Screen.Home) },
             )
@@ -137,6 +144,30 @@ class MainActivity : ComponentActivity() {
                     onExit = { screen = s.back },
                     onDelete = { list -> deleteItems(list) { screen = s.back } },
                 )
+            }
+        }
+    }
+
+    private fun startUpdate(st: UpdateState, scope: kotlinx.coroutines.CoroutineScope) {
+        if (st is UpdateState.NeedsPermission) { Updater.openInstallPermissionSettings(this); return }
+        val u = when (st) {
+            is UpdateState.Available -> st.update
+            is UpdateState.Failed -> st.update
+            else -> return
+        }
+        scope.launch {
+            update = UpdateState.Downloading(u, 0f)
+            try {
+                val apk = Updater.download(this@MainActivity, u) { p -> update = UpdateState.Downloading(u, p) }
+                if (Updater.canInstall(this@MainActivity)) {
+                    update = UpdateState.Available(u)
+                    Updater.install(this@MainActivity, apk)
+                } else {
+                    update = UpdateState.NeedsPermission(u, apk)
+                    Updater.openInstallPermissionSettings(this@MainActivity)
+                }
+            } catch (e: Exception) {
+                update = UpdateState.Failed(u, "The download didn't finish")
             }
         }
     }

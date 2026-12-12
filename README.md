@@ -14,12 +14,14 @@ Clean up your phone gallery by swiping through photos and videos one at a time, 
   - ⬅️ Swipe left to **delete**
   - ➡️ Swipe right to **keep**
   - ⬆️ Swipe up for **details** (name, size, resolution, date, length, album, location)
-  - ⬇️ Swipe down to **close**
+  - ⬇️ Swipe down to **skip** (no decision, so it comes back next time)
+  - Use **Close** or Android's back gesture to finish
 - **Safe deleting:** nothing is removed while you swipe. When you finish, you see a summary of how much space you'll free, then Android asks you to confirm.
 - **Undo** the last swipe, and tap buttons are there if you'd rather not swipe.
 - **Remembers what you kept**, so the next clean picks up where you left off. Kept photos carry a small green ring in grids and album strips, and each group shows how many you've kept.
 - **Light-table design:** photos sit on the screen like prints, and swiping draws a grease-pencil X (delete) or ring (keep) over them.
-- Lightweight, with no internet permission and no ads. Works on Android 8.0 and newer.
+- **Updates itself:** on launch, the app checks this repo for a newer release and offers to install it.
+- Lightweight, with no ads or tracking. It only goes online to check this repo for updates. Works on Android 8.0 and newer.
 
 ## Install
 

@@ -29,7 +29,7 @@ fun count(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 private fun plural(n: Int, one: String, many: String) = "${count(n)} ${if (n == 1) one else many}"
 
 @Composable
-fun HomeScreen(items: List<MediaItem>, loaded: Boolean, kept: KeptStore, onOpen: (Scope) -> Unit, onClean: () -> Unit) {
+fun HomeScreen(items: List<MediaItem>, loaded: Boolean, kept: KeptStore, updateNote: @Composable () -> Unit = {}, onOpen: (Scope) -> Unit, onClean: () -> Unit) {
     val pics = remember(items) { items.filter { !it.isVideo } }
     val vids = remember(items) { items.filter { it.isVideo } }
     val albums = remember(items) {
@@ -56,6 +56,7 @@ fun HomeScreen(items: List<MediaItem>, loaded: Boolean, kept: KeptStore, onOpen:
                     )
                 }
             }
+            item { updateNote() }
             item {
                 Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PrintTile("Pictures", withKept(plural(pics.size, "photo", "photos"), kept.countIn(pics)), pics.firstOrNull(), Modifier.weight(1f)) { onOpen(Scope.Pictures) }
@@ -200,5 +201,62 @@ fun KeptRing(modifier: Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
             size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.16f),
             style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.3f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
         )
+    }
+}
+
+sealed class UpdateState {
+    data class Available(val update: Update) : UpdateState()
+    data class Downloading(val update: Update, val progress: Float) : UpdateState()
+    data class NeedsPermission(val update: Update, val apk: java.io.File) : UpdateState()
+    data class Failed(val update: Update, val message: String) : UpdateState()
+}
+
+/** A slip of paper on the light table announcing a new version. */
+@Composable
+fun UpdateNote(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) {
+    val version = when (state) {
+        is UpdateState.Available -> state.update.version
+        is UpdateState.Downloading -> state.update.version
+        is UpdateState.NeedsPermission -> state.update.version
+        is UpdateState.Failed -> state.update.version
+    }
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).fillMaxWidth()
+            .shadow(2.dp, RoundedCornerShape(2.dp)).background(Ink.Print).padding(16.dp)
+    ) {
+        Text("Version $version is ready", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            when (state) {
+                is UpdateState.Available -> "Update now to get the latest improvements. Your kept photos stay as they are."
+                is UpdateState.Downloading -> "Downloading, ${(state.progress * 100).toInt()}%"
+                is UpdateState.NeedsPermission -> "Allow Declutter to install updates, then come back here to finish."
+                is UpdateState.Failed -> "${state.message}. Check your connection and try again."
+            },
+            style = MaterialTheme.typography.bodyMedium, color = Ink.Graphite,
+        )
+        if (state is UpdateState.Downloading) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { state.progress }, color = Ink.Pick, trackColor = Ink.Lighttable,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Row(Modifier.padding(top = 8.dp)) {
+                Button(
+                    onClick = onUpdate, shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Ink.Ink, contentColor = Ink.Print),
+                ) {
+                    Text(
+                        when (state) {
+                            is UpdateState.NeedsPermission -> "Allow installing"
+                            is UpdateState.Failed -> "Try again"
+                            else -> "Update"
+                        }
+                    )
+                }
+                TextButton(onClick = onLater) { Text("Later", color = Ink.Graphite) }
+            }
+        }
     }
 }
