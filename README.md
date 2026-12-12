@@ -36,4 +36,4 @@ Built with Kotlin, Jetpack Compose and Coil.
 
 ## Making a release
 
-Create a release on GitHub (**Releases → Draft a new release**, for example tag `v1.0.1`) and publish it. The workflow builds the APK and attaches it to the release automatically.
+Bump `versionName` (and `versionCode`) in `app/build.gradle.kts` and push to `main`. The workflow builds the APK and publishes a new release, such as `v1.0.1`, with the APK attached. A release you publish by hand on GitHub also gets the APK attached automatically.
