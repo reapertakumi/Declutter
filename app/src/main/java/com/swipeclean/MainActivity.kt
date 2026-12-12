@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -33,9 +35,6 @@ sealed class Screen {
     data class Clean(val scope: Scope, val startId: Long?, val back: Screen, val session: Int = 0) : Screen()
 }
 
-val Accent = Color(0xFF7C5CFF)
-val DeleteRed = Color(0xFFFF4D5E)
-val KeepGreen = Color(0xFF2ECC71)
 
 class MainActivity : ComponentActivity() {
 
@@ -66,6 +65,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         kept = KeptStore(this)
         Coil.setImageLoader(
             ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build()
@@ -73,10 +76,10 @@ class MainActivity : ComponentActivity() {
         refreshPermission()
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Color(0xFF0E0E12), surface = Color(0xFF17171D))) {
+            DeclutterTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (!hasPermission) PermissionScreen { permLauncher.launch(readPermissions) }
-                    else App()
+                    else androidx.compose.runtime.CompositionLocalProvider(LocalKept provides kept) { App() }
                 }
             }
         }
@@ -104,14 +107,14 @@ class MainActivity : ComponentActivity() {
 
         when (val s = screen) {
             Screen.Home -> HomeScreen(
-                items = items, loaded = loaded,
+                items = items, loaded = loaded, kept = kept,
                 onOpen = { screen = Screen.Grid(it) },
                 onClean = { screen = Screen.Clean(Scope.All, null, Screen.Home) },
             )
             is Screen.Grid -> {
                 BackHandler { screen = Screen.Home }
                 GridScreen(
-                    scope = s.scope, items = s.scope.filter(items),
+                    scope = s.scope, items = s.scope.filter(items), kept = kept,
                     onBack = { screen = Screen.Home },
                     onItem = { screen = Screen.Clean(s.scope, it.id, s) },
                     onClean = { screen = Screen.Clean(s.scope, null, s) },
@@ -160,17 +163,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        Text("Declutter", style = MaterialTheme.typography.headlineLarge)
+        Text("Declutter", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Swipe through your photos and videos to quickly decide what to keep and what to delete.\n\nAllow access to your gallery to start.",
-            textAlign = TextAlign.Center, color = Color.LightGray,
+            "Go through your photos and videos one at a time. Swipe right to keep one, swipe left to delete it.",
+            style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
         )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onGrant) { Text("Allow access") }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Nothing is deleted until you confirm at the end.",
+            style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
+        )
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onGrant,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+        ) { Text("Allow access to photos and videos") }
     }
 }

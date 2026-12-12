@@ -6,6 +6,9 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 data class MediaItem(
     val id: Long,
@@ -112,11 +115,16 @@ class KeptStore(context: Context) {
     private val prefs = context.getSharedPreferences("kept", Context.MODE_PRIVATE)
     private var cache: MutableSet<String> = HashSet(prefs.getStringSet("ids", emptySet()) ?: emptySet())
 
-    fun contains(id: Long) = cache.contains(id.toString())
+    /** Bumped on every change so Compose redraws anything that shows kept marks. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun contains(id: Long): Boolean { version; return cache.contains(id.toString()) }
+    fun countIn(items: List<MediaItem>): Int { version; return items.count { cache.contains(it.id.toString()) } }
     fun add(id: Long) { cache.add(id.toString()); save() }
     fun remove(id: Long) { cache.remove(id.toString()); save() }
     fun removeAll(ids: Collection<Long>) { ids.forEach { cache.remove(it.toString()) }; save() }
-    private fun save() = prefs.edit().putStringSet("ids", HashSet(cache)).apply()
+    private fun save() { prefs.edit().putStringSet("ids", HashSet(cache)).apply(); version++ }
 }
 
 fun formatSize(bytes: Long): String = when {

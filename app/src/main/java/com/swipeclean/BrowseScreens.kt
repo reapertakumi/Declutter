@@ -3,125 +3,202 @@ package com.swipeclean
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import java.text.NumberFormat
 
-private data class Tile(val scope: Scope, val cover: MediaItem?, val count: Int, val subtitle: String)
+private data class Album(val scope: Scope.Album, val items: List<MediaItem>)
+
+fun count(n: Int): String = NumberFormat.getIntegerInstance().format(n)
+private fun plural(n: Int, one: String, many: String) = "${count(n)} ${if (n == 1) one else many}"
 
 @Composable
-fun HomeScreen(items: List<MediaItem>, loaded: Boolean, onOpen: (Scope) -> Unit, onClean: () -> Unit) {
-    val tiles = remember(items) {
-        val pics = items.filter { !it.isVideo }
-        val vids = items.filter { it.isVideo }
-        val albums = items.groupBy { it.bucketId }.values
-            .sortedByDescending { it.size }
-            .map { list ->
-                val f = list.first()
-                Tile(Scope.Album(f.bucketId, f.bucketName), f, list.size, "${list.size} items")
-            }
-        listOf(
-            Tile(Scope.Pictures, pics.firstOrNull(), pics.size, "${pics.size} photos"),
-            Tile(Scope.Videos, vids.firstOrNull(), vids.size, "${vids.size} videos"),
-        ) to albums
+fun HomeScreen(items: List<MediaItem>, loaded: Boolean, kept: KeptStore, onOpen: (Scope) -> Unit, onClean: () -> Unit) {
+    val pics = remember(items) { items.filter { !it.isVideo } }
+    val vids = remember(items) { items.filter { it.isVideo } }
+    val albums = remember(items) {
+        items.groupBy { it.bucketId }.values.sortedByDescending { it.size }
+            .map { Album(Scope.Album(it.first().bucketId, it.first().bucketName), it) }
     }
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+
+    Box(Modifier.fillMaxSize().background(Ink.Lighttable)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 112.dp),
         ) {
-            item(span = { GridItemSpan(2) }) {
-                Column(Modifier.padding(bottom = 4.dp)) {
-                    Text("Declutter", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            item {
+                Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp)) {
+                    Text("Declutter", style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        if (loaded) "${items.size} items · ${formatSize(items.sumOf { it.size })}" else "Loading…",
-                        color = Color.Gray,
+                        when {
+                            !loaded -> "Reading your gallery"
+                            items.isEmpty() -> "No photos or videos on this phone yet"
+                            else -> "${plural(items.size, "photo or video", "photos and videos")}, ${formatSize(items.sumOf { it.size })} in total"
+                        },
+                        style = MaterialTheme.typography.bodyLarge, color = Ink.Graphite,
                     )
                 }
             }
-            items(tiles.first) { TileCard(it, big = true) { onOpen(it.scope) } }
-            if (tiles.second.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                Text("Albums", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-            }
-            items(tiles.second) { TileCard(it, big = false) { onOpen(it.scope) } }
-        }
-        CleanButton(Modifier.align(Alignment.BottomCenter), enabled = items.isNotEmpty(), onClick = onClean)
-    }
-}
-
-@Composable
-private fun TileCard(t: Tile, big: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(if (big) 1f else 1f)
-            .clip(RoundedCornerShape(16.dp)).background(Color(0xFF22222B)).clickable(onClick = onClick)
-    ) {
-        if (t.cover != null) AsyncImage(t.cover.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            Text(t.scope.title, fontWeight = FontWeight.Bold, fontSize = if (big) 20.sp else 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-            Text(t.subtitle, fontSize = 13.sp, color = Color(0xFFDDDDDD))
-        }
-    }
-}
-
-@Composable
-fun CleanButton(modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick, enabled = enabled,
-        shape = RoundedCornerShape(50),
-        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 16.dp),
-        modifier = modifier.navigationBarsPadding().padding(bottom = 24.dp),
-    ) { Text("Clean", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-}
-
-@Composable
-fun GridScreen(scope: Scope, items: List<MediaItem>, onBack: () -> Unit, onItem: (MediaItem) -> Unit, onClean: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("‹ Back", fontSize = 16.sp) }
-                Column(Modifier.weight(1f)) {
-                    Text(scope.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${items.size} items · ${formatSize(items.sumOf { it.size })}", color = Color.Gray, fontSize = 13.sp)
+            item {
+                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PrintTile("Pictures", withKept(plural(pics.size, "photo", "photos"), kept.countIn(pics)), pics.firstOrNull(), Modifier.weight(1f)) { onOpen(Scope.Pictures) }
+                    PrintTile("Videos", withKept(plural(vids.size, "video", "videos"), kept.countIn(vids)), vids.firstOrNull(), Modifier.weight(1f)) { onOpen(Scope.Videos) }
                 }
             }
+            if (albums.isNotEmpty()) item {
+                Text(
+                    "Albums", style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 4.dp),
+                )
+            }
+            items(albums, key = { it.scope.bucketId }) { a -> AlbumRow(a, kept.countIn(a.items)) { onOpen(a.scope) } }
+        }
+        CleanDock("Clean everything", enabled = items.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter), onClick = onClean)
+    }
+}
+
+/** A photo print: white border, the cover image, caption written underneath. */
+@Composable
+private fun PrintTile(title: String, caption: String, cover: MediaItem?, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clickable(onClick = onClick)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.82f)
+                .shadow(3.dp, RoundedCornerShape(2.dp))
+                .background(Ink.Print).padding(7.dp)
+                .background(Ink.Rule)
+        ) {
+            if (cover != null) AsyncImage(cover.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(caption, style = MaterialTheme.typography.bodyMedium, color = Ink.Graphite)
+    }
+}
+
+/** An album as a strip cut from a contact sheet. */
+@Composable
+private fun AlbumRow(a: Album, keptCount: Int, kept: KeptStore = LocalKept.current, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                a.scope.name, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (keptCount > 0) Text(
+                "${count(keptCount)} kept", style = MaterialTheme.typography.bodyMedium, color = Ink.Pick,
+                modifier = Modifier.padding(end = 10.dp),
+            )
+            Text(count(a.items.size), style = MaterialTheme.typography.bodyMedium, color = Ink.Graphite)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().background(Ink.Print).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            repeat(4) { i ->
+                Box(Modifier.weight(1f).aspectRatio(1f).background(Ink.Rule)) {
+                    a.items.getOrNull(i)?.let {
+                        AsyncImage(it.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (kept.contains(it.id)) KeptRing(Modifier.align(Alignment.TopEnd).padding(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CleanDock(label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Ink.Lighttable))
+            .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
+    ) {
+        Button(
+            onClick = onClick, enabled = enabled,
+            shape = RoundedCornerShape(6.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Ink.Ink, contentColor = Ink.Print),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+fun GridScreen(scope: Scope, items: List<MediaItem>, kept: KeptStore, onBack: () -> Unit, onItem: (MediaItem) -> Unit, onClean: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Ink.Lighttable)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
+                Text("Back", color = Ink.Graphite)
+            }
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                Text(scope.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    withKept("${plural(items.size, "item", "items")}, ${formatSize(items.sumOf { it.size })}", kept.countIn(items)),
+                    style = MaterialTheme.typography.bodyMedium, color = Ink.Graphite,
+                )
+            }
+            // Contact sheet: white paper, tight frames.
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(110.dp),
-                contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                columns = GridCells.Adaptive(96.dp),
+                modifier = Modifier.fillMaxSize().background(Ink.Print),
+                contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 items(items, key = { it.id }) { m ->
-                    Box(Modifier.aspectRatio(1f).background(Color(0xFF22222B)).clickable { onItem(m) }) {
+                    Box(Modifier.aspectRatio(1f).background(Ink.Rule).clickable { onItem(m) }) {
                         AsyncImage(m.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (kept.contains(m.id)) KeptRing(Modifier.align(Alignment.TopEnd).padding(5.dp))
                         if (m.isVideo) Text(
-                            "▶ " + formatDuration(m.durationMs), fontSize = 11.sp, color = Color.White,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                                .background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+                            formatDuration(m.durationMs), style = MaterialTheme.typography.labelMedium, color = Ink.Print,
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
                 }
             }
         }
-        CleanButton(Modifier.align(Alignment.BottomCenter), enabled = items.isNotEmpty(), onClick = onClean)
+        val label = when (scope) {
+            Scope.All -> "Clean everything"
+            else -> "Clean ${scope.title}"
+        }
+        CleanDock(label, enabled = items.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter), onClick = onClean)
+    }
+}
+
+private fun withKept(text: String, kept: Int) = if (kept > 0) "$text, ${count(kept)} kept" else text
+
+val LocalKept = androidx.compose.runtime.staticCompositionLocalOf<KeptStore> { error("KeptStore not provided") }
+
+/** The grease-pencil ring used for "kept", shrunk to a corner mark on a white halo. */
+@Composable
+fun KeptRing(modifier: Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val c = center; val r = this.size.minDimension / 2
+        drawCircle(Ink.Print.copy(alpha = 0.92f), r, c)
+        drawArc(
+            Ink.Pick, startAngle = -110f, sweepAngle = 375f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 0.62f, c.y - r * 0.58f),
+            size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.16f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.3f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
     }
 }

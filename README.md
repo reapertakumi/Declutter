@@ -2,7 +2,7 @@
 
 Clean up your phone gallery by swiping through photos and videos one at a time, like a dating app: swipe left to delete, swipe right to keep.
 
-<img src="docs/home.png" width="300" alt="Main screen mockup">
+<img src="docs/home.png" width="300" alt="Main screen and swipe screen mockups">
 
 ## Features
 
@@ -17,7 +17,8 @@ Clean up your phone gallery by swiping through photos and videos one at a time, 
   - ⬇️ Swipe down to **close**
 - **Safe deleting:** nothing is removed while you swipe. When you finish, you see a summary of how much space you'll free, then Android asks you to confirm.
 - **Undo** the last swipe, and tap buttons are there if you'd rather not swipe.
-- **Remembers what you kept**, so the next clean picks up where you left off.
+- **Remembers what you kept**, so the next clean picks up where you left off. Kept photos carry a small green ring in grids and album strips, and each group shows how many you've kept.
+- **Light-table design:** photos sit on the screen like prints, and swiping draws a grease-pencil X (delete) or ring (keep) over them.
 - Lightweight, with no internet permission and no ads. Works on Android 8.0 and newer.
 
 ## Install
