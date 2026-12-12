@@ -36,8 +36,4 @@ Built with Kotlin, Jetpack Compose and Coil.
 
 ## Making a release
 
-```bash
-git tag v1.0.1 && git push origin v1.0.1
-```
-
-Pushing a `v*` tag builds the APK and attaches it to a new GitHub release.
+Create a release on GitHub (**Releases → Draft a new release**, for example tag `v1.0.1`) and publish it. The workflow builds the APK and attaches it to the release automatically.
