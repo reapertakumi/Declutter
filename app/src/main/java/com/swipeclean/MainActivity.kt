@@ -1,0 +1,176 @@
+package com.swipeclean
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.VideoFrameDecoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+sealed class Screen {
+    data object Home : Screen()
+    data class Grid(val scope: Scope) : Screen()
+    data class Clean(val scope: Scope, val startId: Long?, val back: Screen, val session: Int = 0) : Screen()
+}
+
+val Accent = Color(0xFF7C5CFF)
+val DeleteRed = Color(0xFFFF4D5E)
+val KeepGreen = Color(0xFF2ECC71)
+
+class MainActivity : ComponentActivity() {
+
+    private var items by mutableStateOf<List<MediaItem>>(emptyList())
+    private var loaded by mutableStateOf(false)
+    private var hasPermission by mutableStateOf(false)
+    private var reloadTick by mutableIntStateOf(0)
+    private var afterDelete: (() -> Unit)? = null
+    lateinit var kept: KeptStore
+
+    private val readPermissions: Array<String> = when {
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        Build.VERSION.SDK_INT >= 30 -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        refreshPermission()
+    }
+
+    private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
+        }
+        afterDelete?.invoke(); afterDelete = null
+        reloadTick++
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        kept = KeptStore(this)
+        Coil.setImageLoader(
+            ImageLoader.Builder(this).components { add(VideoFrameDecoder.Factory()) }.crossfade(true).build()
+        )
+        refreshPermission()
+
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Color(0xFF0E0E12), surface = Color(0xFF17171D))) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (!hasPermission) PermissionScreen { permLauncher.launch(readPermissions) }
+                    else App()
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermission()
+        if (hasPermission) reloadTick++
+    }
+
+    private fun refreshPermission() {
+        fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+        hasPermission = readPermissions.any(::granted) ||
+            (Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+    }
+
+    @Composable
+    private fun App() {
+        LaunchedEffect(reloadTick) {
+            items = withContext(Dispatchers.IO) { MediaRepo.load(this@MainActivity) }
+            loaded = true
+        }
+        var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+
+        when (val s = screen) {
+            Screen.Home -> HomeScreen(
+                items = items, loaded = loaded,
+                onOpen = { screen = Screen.Grid(it) },
+                onClean = { screen = Screen.Clean(Scope.All, null, Screen.Home) },
+            )
+            is Screen.Grid -> {
+                BackHandler { screen = Screen.Home }
+                GridScreen(
+                    scope = s.scope, items = s.scope.filter(items),
+                    onBack = { screen = Screen.Home },
+                    onItem = { screen = Screen.Clean(s.scope, it.id, s) },
+                    onClean = { screen = Screen.Clean(s.scope, null, s) },
+                )
+            }
+            is Screen.Clean -> {
+                // Snapshot the queue once so deletions/reloads don't reshuffle it mid-session.
+                val queue = remember(s) {
+                    val all = s.scope.filter(items)
+                    if (s.startId != null) all.dropWhile { it.id != s.startId }.ifEmpty { all }
+                    else all.filter { !kept.contains(it.id) }
+                }
+                val scopeAll = remember(s) { s.scope.filter(items) }
+                CleanScreen(
+                    title = s.scope.title,
+                    queue = queue,
+                    totalInScope = scopeAll.size,
+                    kept = kept,
+                    onRestart = { kept.removeAll(scopeAll.map { it.id }); screen = s.copy(startId = null, session = s.session + 1) },
+                    onExit = { screen = s.back },
+                    onDelete = { list -> deleteItems(list) { screen = s.back } },
+                )
+            }
+        }
+    }
+
+    private fun deleteItems(list: List<MediaItem>, done: () -> Unit) {
+        if (list.isEmpty()) { done(); return }
+        val uris = list.map { it.uri }
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pi = MediaStore.createDeleteRequest(contentResolver, uris)
+            afterDelete = done
+            deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else {
+            var n = 0
+            for (u in uris) {
+                try { n += contentResolver.delete(u, null, null) } catch (_: Exception) {}
+            }
+            Toast.makeText(this, "Deleted $n item(s)", Toast.LENGTH_SHORT).show()
+            reloadTick++
+            done()
+        }
+    }
+}
+
+@Composable
+private fun PermissionScreen(onGrant: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Declutter", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Swipe through your photos and videos to quickly decide what to keep and what to delete.\n\nAllow access to your gallery to start.",
+            textAlign = TextAlign.Center, color = Color.LightGray,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onGrant) { Text("Allow access") }
+    }
+}

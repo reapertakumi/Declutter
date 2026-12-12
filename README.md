@@ -1,0 +1,43 @@
+# Declutter
+
+Clean up your phone gallery by swiping through photos and videos one at a time, like a dating app: swipe left to delete, swipe right to keep.
+
+<img src="docs/home.png" width="300" alt="Main screen mockup">
+
+## Features
+
+- **Main screen:** *Pictures* and *Videos* come first, and all your albums are listed below them.
+- A **Clean** button at the bottom centre works on whatever you're looking at:
+  - On the main screen, it cleans everything.
+  - Inside Pictures, Videos or an album, it cleans just that group.
+- **Swipe screen** (each photo or video fills the screen):
+  - ⬅️ Swipe left to **delete**
+  - ➡️ Swipe right to **keep**
+  - ⬆️ Swipe up for **details** (name, size, resolution, date, length, album, location)
+  - ⬇️ Swipe down to **close**
+- **Safe deleting:** nothing is removed while you swipe. When you finish, you see a summary of how much space you'll free, then Android asks you to confirm.
+- **Undo** the last swipe, and tap buttons are there if you'd rather not swipe.
+- **Remembers what you kept**, so the next clean picks up where you left off.
+- Lightweight, with no internet permission and no ads. Works on Android 8.0 and newer.
+
+## Install
+
+Download `Declutter.apk` from the [latest release](../../releases/latest) and open it on your phone. You may need to allow installing apps from unknown sources.
+
+Every push also builds an APK. You'll find it in the **Actions** tab, under the run's *Artifacts*.
+
+## Build it yourself
+
+```bash
+./gradlew assembleRelease   # needs JDK 17 and the Android SDK
+```
+
+Built with Kotlin, Jetpack Compose and Coil.
+
+## Making a release
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+Pushing a `v*` tag builds the APK and attaches it to a new GitHub release.
