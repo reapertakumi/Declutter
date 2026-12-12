@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two photo cards on the table; the front one carries the grease-pencil "keep" ring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.18" android:scaleY="1.18">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="11" android:translateX="4">
+        <path android:fillColor="#FF3A3760"
+            android:pathData="M41,33 h26 a4,4 0 0 1 4,4 v34 a4,4 0 0 1 -4,4 h-26 a4,4 0 0 1 -4,-4 v-34 a4,4 0 0 1 4,-4 z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-8" android:translateX="-2">
+        <path android:fillColor="#FFC9C6FF"
+            android:pathData="M40,31 h28 a5,5 0 0 1 5,5 v36 a5,5 0 0 1 -5,5 h-28 a5,5 0 0 1 -5,-5 v-36 a5,5 0 0 1 5,-5 z" />
+        <path android:strokeColor="#FF1FA866" android:strokeWidth="4.2" android:strokeLineCap="round"
+            android:fillColor="#00000000"
+            android:pathData="M50.5,42.5 C57,40 65,43.5 65,52 C65,60.5 58,64 53,64 C46.5,64 42.5,59 42.5,53 C42.5,47.5 46,44 52,43" />
+    </group>
+  </group>
+</vector>
